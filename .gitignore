@@ -1,0 +1,18 @@
+# Never commit data or outputs: hotline narratives and labels are under data-use restrictions.
+data/*
+!data/README.md
+outputs/
+*.csv
+*.xlsx
+*.xls
+*.jsonl
+*.parquet
+!tests/*.csv
+tests/synthetic_data/
+tests/synthetic_outputs/
+config.json
+.env*
+__pycache__/
+*.pyc
+.DS_Store
+*.bak

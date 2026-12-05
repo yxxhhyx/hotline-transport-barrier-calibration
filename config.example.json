@@ -1,0 +1,13 @@
+{
+  "files": {
+    "production_labels": "data/production_labels.csv",
+    "reference_labels": "data/reference_labels.csv",
+    "reference_key": "data/reference_key.csv",
+    "new_sampling_frame": "data/new_sampling_frame.csv",
+    "old_sampling_frame": null,
+    "exposure_ledger": "data/exposure_ledger.csv",
+    "recall_audit": "data/recall_audit.csv"
+  },
+  "recall_audit": {"identified_core": 8323},
+  "output_dir": "outputs"
+}

@@ -1,0 +1,239 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:12320:phenotyping:3.6-development.2",
+  "title": "医疗转运工单：报告的正式服务路径中断与卡点统一代码本",
+  "$comment": "Generated from rules_v3_6.json; 3.6-development.2; DEVELOPMENT_CALIBRATION_NOT_FROZEN. Structural validity is not semantic correctness; not a production or independent-validation freeze.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "transport_episode",
+    "care_transition_subtype",
+    "service_phase",
+    "continuity_disruption",
+    "blockage_locus",
+    "disruption_mechanism",
+    "evidence_text"
+  ],
+  "properties": {
+    "transport_episode": {
+      "title": "底层运输事件",
+      "description": "单选。先按R01分清目标事件，再按R02–R04选择；预约方式和热线号码不是医疗目的。保留五类原始标签，主分析仍可派生照护转衔与其他。",
+      "type": "string",
+      "enum": [
+        "acute_response",
+        "care_transition",
+        "planned_nonemergency",
+        "general_transport",
+        "unclear_or_not_applicable"
+      ]
+    },
+    "care_transition_subtype": {
+      "title": "照护转衔子类型",
+      "description": "仅transport_episode=care_transition时适用；先排同一机构内移动，再优先识别方舱隔离场景。维持三类照护转衔加不适用的原四值；父类型明确但子类信息不足并入其他或未细分的照护转衔，不增加标签或研究变量。",
+      "type": "string",
+      "enum": [
+        "interfacility_transfer",
+        "discharge_or_return_to_care",
+        "other_care_transition",
+        "not_applicable"
+      ]
+    },
+    "service_phase": {
+      "title": "问题所在服务环节",
+      "description": "不按投诉提交时间编码。接收环节可在出发前发生，不把阶段当作已到院证明或独立因果风险因素。R09区分起点到场和目的地到达。",
+      "type": "string",
+      "enum": [
+        "pre_dispatch",
+        "pickup_or_in_transit",
+        "arrival_or_handover",
+        "post_service_administration",
+        "multiple_or_unknown"
+      ]
+    },
+    "continuity_disruption": {
+      "title": "报告的正式服务路径中断",
+      "description": "这里不是任何短暂等待、临床伤害或满意度差的总指标。按R05–R08判断正式完成、实际阻断和非正式补位；按事件原文所报告的终点，而不是推测最终现实结果。",
+      "type": "string",
+      "enum": [
+        "yes",
+        "no_explicit_disruption",
+        "unknown"
+      ]
+    },
+    "blockage_locus": {
+      "title": "主要卡点",
+      "description": "不是责任归属或独立因果判断；多个直接卡点不能排序时保留unclear。no/unknown填not_applicable。",
+      "type": "string",
+      "enum": [
+        "vehicle_dispatch",
+        "sending_facility",
+        "receiving_facility",
+        "crew_or_in_transit",
+        "community_or_policy",
+        "unclear",
+        "not_applicable"
+      ]
+    },
+    "disruption_mechanism": {
+      "title": "报告的中断特征与应对",
+      "description": "保留兼容字段名disruption_mechanism，但不称互斥因果原因。仅yes时至少选一项；no/unknown输出空数组。除other_or_unknown必须单独使用外可多选。",
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "enum": [
+          "delay_or_stranded_care",
+          "refusal_or_nonacceptance",
+          "coordination_or_handover_failure",
+          "informal_substitute_transport",
+          "other_or_unknown"
+        ]
+      }
+    },
+    "evidence_text": {
+      "title": "主要原文证据",
+      "description": "yes时必须为原文连续子串，最长40个Unicode字符，不拼接不改写；送出/接收机构卡点时须能支持其归属。no/unknown为空字符串。单片段不等于每个机制都已验证，逐项支持在审核元数据另记。",
+      "type": "string",
+      "maxLength": 40
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "transport_episode": {
+            "const": "care_transition"
+          }
+        },
+        "required": [
+          "transport_episode"
+        ]
+      },
+      "then": {
+        "properties": {
+          "care_transition_subtype": {
+            "not": {
+              "const": "not_applicable"
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "transport_episode": {
+            "not": {
+              "const": "care_transition"
+            }
+          }
+        },
+        "required": [
+          "transport_episode"
+        ]
+      },
+      "then": {
+        "properties": {
+          "care_transition_subtype": {
+            "const": "not_applicable"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "continuity_disruption": {
+            "const": "yes"
+          }
+        },
+        "required": [
+          "continuity_disruption"
+        ]
+      },
+      "then": {
+        "properties": {
+          "blockage_locus": {
+            "not": {
+              "const": "not_applicable"
+            }
+          },
+          "disruption_mechanism": {
+            "minItems": 1
+          },
+          "evidence_text": {
+            "minLength": 1,
+            "maxLength": 40
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "continuity_disruption": {
+            "not": {
+              "const": "yes"
+            }
+          }
+        },
+        "required": [
+          "continuity_disruption"
+        ]
+      },
+      "then": {
+        "properties": {
+          "blockage_locus": {
+            "const": "not_applicable"
+          },
+          "disruption_mechanism": {
+            "maxItems": 0
+          },
+          "evidence_text": {
+            "maxLength": 0
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "service_phase": {
+            "const": "post_service_administration"
+          }
+        },
+        "required": [
+          "service_phase"
+        ]
+      },
+      "then": {
+        "properties": {
+          "continuity_disruption": {
+            "const": "no_explicit_disruption"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "disruption_mechanism": {
+            "contains": {
+              "const": "other_or_unknown"
+            }
+          }
+        },
+        "required": [
+          "disruption_mechanism"
+        ]
+      },
+      "then": {
+        "properties": {
+          "disruption_mechanism": {
+            "maxItems": 1
+          }
+        }
+      }
+    }
+  ]
+}

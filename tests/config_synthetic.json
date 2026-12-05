@@ -1,0 +1,13 @@
+{
+  "files": {
+    "production_labels": "synthetic_data/production_labels.csv",
+    "reference_labels": "synthetic_data/reference_labels.csv",
+    "reference_key": "synthetic_data/reference_key.csv",
+    "new_sampling_frame": "synthetic_data/new_sampling_frame.csv",
+    "old_sampling_frame": null,
+    "exposure_ledger": "synthetic_data/exposure_ledger.csv",
+    "recall_audit": "synthetic_data/recall_audit.csv"
+  },
+  "recall_audit": {"identified_core": 2000},
+  "output_dir": "synthetic_outputs"
+}
