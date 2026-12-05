@@ -24,7 +24,7 @@ import numpy as np
 import pandas as pd
 
 import calibration as cal
-from common import file_record, load_config
+from common import file_record, load_config, read_columns
 
 Q = 0.5
 PERIODS = cal.PERIODS
@@ -57,8 +57,12 @@ def main():
 
     full, val, prod_val = cal.load_inputs(cfg)
     boot_idx = cal.bootstrap_draws(val, args.bootstrap, args.seed)
-    ledger = pd.read_csv(cfg["files"]["exposure_ledger"], dtype=str)[["ticket_id", "current_frame_status"]]
-    full = full.merge(ledger, on="ticket_id", validate="one_to_one")
+    ledger = read_columns(cfg["files"]["exposure_ledger"], ["ticket_id", "current_frame_status"])
+    missing = set(full.ticket_id) - set(ledger.ticket_id)
+    if missing:
+        raise ValueError(f"exposure ledger lacks {len(missing)} cohort report(s); every report needs a status")
+    full = full.merge(ledger, on="ticket_id", how="left", validate="one_to_one")
+    assert full.current_frame_status.notna().all(), "blank ledger status"
     full["in_domain"] = full.current_frame_status.isin(IN_STATUS)
     assert full.loc[full.ticket_id.isin(val.ticket_id), "in_domain"].all(), "all references must be in domain"
 
@@ -124,7 +128,7 @@ def main():
     outside = full[~full.in_domain].copy()
     outside["reason"] = outside.current_frame_status.map(REASONS).fillna(outside.current_frame_status)
     tab = pd.crosstab(outside.reason, outside.analysis_period).reindex(columns=PERIODS, fill_value=0)
-    tab["total"] = tab.sum(1)
+    tab["total"] = tab.sum(axis=1)
     tot = pd.DataFrame([n_out, n_all, np.round(100 * n_out / n_all, 1)],
                        index=["Out of domain, total", "All cohort reports", "Out of domain, %"], columns=PERIODS)
     tot["total"] = [n_out.sum(), n_all.sum(), round(100 * n_out.sum() / n_all.sum(), 1)]

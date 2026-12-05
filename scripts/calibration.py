@@ -14,7 +14,17 @@ labels are never changed. Combined periods are weighted by cohort report counts.
 Uncertainty: paired bootstrap of reference reports within cohort x analysis-period
 cells (achieved cell sizes preserved); cohort scores held fixed. The same draws are
 used for every period, method, endpoint and contrast, so each contrast is computed
-within each replicate. Percentile 95% intervals; estimates are not truncated.
+within each replicate. Percentile 95% intervals; in "identified" mode (all
+manuscript rows) estimates and intervals are not truncated. In "latent" mode the
+`estimate` and `ci_*` columns are constrained to [0, 1] because they are
+reference-completion bounds; `estimate_unconstrained` keeps the raw value.
+
+The covered-domain version treats the legacy reference reports as a census of
+themselves, so its legacy residual is held fixed and only the new-cohort residual
+is bootstrapped. Rogan-Gladen replicates with a nonpositive denominator are
+undefined and dropped; `bootstrap_finite_fraction` reports how many remained.
+Intervals are conditional on the reference labels (adjudication error is not
+propagated).
 
 Additional outputs (not the primary analysis): legacy-only, new-only and
 covered-domain residual versions, a score-moment Rogan-Gladen comparator, q = 0/1
@@ -30,7 +40,7 @@ import json
 import numpy as np
 import pandas as pd
 
-from common import PERIOD_ORDER, classify_period, file_record, load_config, wilson
+from common import PERIOD_ORDER, classify_period, file_record, load_config, read_columns, wilson
 
 PERIODS = list(PERIOD_ORDER)
 ACUTE = "acute_stress_2022_03_06"
@@ -119,9 +129,10 @@ def boot_metrics(h, m, draws, convention):
 def load_inputs(cfg: dict):
     """Return the cohort, the matched reference table and its production-label view."""
     f = cfg["files"]
-    full = pd.read_csv(f["production_labels"], dtype=str)
-    reference = pd.read_csv(f["reference_labels"], dtype=str)
-    key = pd.read_csv(f["reference_key"], dtype=str)
+    label_cols = ["ticket_id", "continuity_disruption", "blockage_locus"]
+    full = read_columns(f["production_labels"], label_cols + ["event_date"])
+    reference = read_columns(f["reference_labels"], label_cols, optional=["reference_status"])
+    key = read_columns(f["reference_key"], ["ticket_id", "cohort"])
     assert full.ticket_id.is_unique and reference.ticket_id.is_unique and key.ticket_id.is_unique
     assert set(reference.ticket_id) == set(key.ticket_id)
     assert set(key.cohort) <= {LEGACY, NEW}
@@ -129,10 +140,14 @@ def load_inputs(cfg: dict):
         assert reference.reference_status.eq("available").all()
     full["analysis_period"] = classify_period(pd.to_datetime(full.event_date, format="mixed", errors="raise"))
     assert set(full.analysis_period) <= set(PERIODS), "reports outside the study window"
+    assert set(PERIODS) <= set(full.analysis_period), "every analysis period needs cohort reports"
     val = reference.merge(key[["ticket_id", "cohort"]], on="ticket_id", validate="one_to_one")
     val = val.merge(full[["ticket_id", "analysis_period", "continuity_disruption", "blockage_locus"]],
                     on="ticket_id", suffixes=("", "_production"), validate="one_to_one")
     assert len(val) == len(reference), "every reference report must be in the cohort"
+    for cohort in sorted(set(val.cohort)):
+        missing = set(PERIODS) - set(val.analysis_period[val.cohort.eq(cohort)])
+        assert not missing, f"reference cohort {cohort} has no reports in {sorted(missing)}"
     prod_val = val.rename(columns={"continuity_disruption": "human_continuity",
                                    "blockage_locus": "human_locus",
                                    "continuity_disruption_production": "continuity_disruption",
@@ -163,14 +178,14 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
 
     full, val, prod_val = load_inputs(cfg)
-    frame = pd.read_csv(cfg["files"]["new_sampling_frame"], dtype=str).merge(
+    frame = read_columns(cfg["files"]["new_sampling_frame"], ["ticket_id"]).merge(
         full[["ticket_id", "analysis_period"]], on="ticket_id", validate="one_to_one")
     legacy_ids = set(val.loc[val.cohort.eq(LEGACY), "ticket_id"])
     assert not set(frame.ticket_id) & legacy_ids
     assert set(val.loc[val.cohort.eq(NEW), "ticket_id"]) <= set(frame.ticket_id)
     old_frame_ids = None
     if cfg["files"].get("old_sampling_frame"):
-        old_frame_ids = set(pd.read_csv(cfg["files"]["old_sampling_frame"], dtype=str).ticket_id)
+        old_frame_ids = set(read_columns(cfg["files"]["old_sampling_frame"], ["ticket_id"]).ticket_id)
 
     n_full = np.array([full.analysis_period.eq(p).sum() for p in PERIODS])
     n_frame = np.array([frame.analysis_period.eq(p).sum() for p in PERIODS])
@@ -202,7 +217,8 @@ def main():
             known = len(yy) - unknown
             lo, hi = wilson(positive, known)
             counts.append(dict(endpoint=ep, period=g, full_n=len(yy), positive=positive, negative=known - positive,
-                               unresolved=unknown, resolved_n=known, completecase_prevalence=positive / known,
+                               unresolved=unknown, resolved_n=known,
+                               completecase_prevalence=positive / known if known else np.nan,
                                completecase_ci_low=lo, completecase_ci_high=hi,
                                allcore_bound_low=positive / len(yy), allcore_bound_high=(positive + unknown) / len(yy),
                                numeric_midpoint=(positive + .5 * unknown) / len(yy)))
@@ -286,6 +302,18 @@ def main():
                 constrained = np.clip(raw, 0, 1)
                 bounded = raw if mode == "identified" else constrained
                 interval = "reference_completion_envelope" if scenario == "reference_bounds" else "calibration_bootstrap"
+                # Reference reports actually used by this method (one cohort for
+                # the single-cohort versions, both otherwise).
+                used = np.ones(len(val), bool)
+                if ppi_methods.get(method) in (LEGACY, NEW):
+                    used = val.cohort.eq(ppi_methods[method]).to_numpy()
+                elif method == "model_auxiliary_mean":
+                    used = np.zeros(len(val), bool)
+
+                def ref_n(g, resolved=False):
+                    m = used & val.analysis_period.isin(GROUPS[g]).to_numpy()
+                    return int((m & np.isfinite(hy)).sum() if resolved else m.sum())
+
                 for g, jj in group_ix.items():
                     weights = n_full[jj] / n_full[jj].sum()
                     values = bounded[:, jj] @ weights
@@ -301,8 +329,8 @@ def main():
                         low = high = clo = chi = np.nan
                     estimates.append(dict(
                         endpoint=ep, method=method, scenario=scenario, model_surrogate=model_q, period=g,
-                        full_n=int(n_full[jj].sum()), reference_n=int(val.analysis_period.isin(GROUPS[g]).sum()),
-                        reference_gold_resolved_n=int((np.isfinite(hy) & val.analysis_period.isin(GROUPS[g])).sum()),
+                        full_n=int(n_full[jj].sum()), reference_n=ref_n(g),
+                        reference_gold_resolved_n=ref_n(g, resolved=True),
                         estimate=values[0], estimate_unconstrained=raw_values[0], bound_low=lower[0],
                         bound_high=upper[0], estimate_constrained=constrained_values[0],
                         ci_low_constrained=clo, ci_high_constrained=chi, ci_low=low, ci_high=high,
@@ -331,8 +359,8 @@ def main():
                                estimate_constrained=constrained_delta[0], ci_low_constrained=clo,
                                ci_high_constrained=chi, ci_low=low, ci_high=high, unit="proportion_difference",
                                n_full_a=int(n_full[ja].sum()), n_full_b=int(n_full[jb].sum()),
-                               reference_n_a=int(val.analysis_period.isin(GROUPS[a]).sum()),
-                               reference_n_b=int(val.analysis_period.isin(GROUPS[b]).sum()),
+                               reference_n_a=ref_n(a), reference_n_b=ref_n(b),
+                               bootstrap_finite_fraction=float(np.mean(np.isfinite(delta[1:]))),
                                denominator="all_core_tickets", interval=interval)
                     if mode == "latent":
                         rv = ratio(av, bv); rlo, rhi = ci(rv[1:])

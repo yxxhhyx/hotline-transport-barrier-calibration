@@ -9,6 +9,8 @@ from pathlib import Path
 import pandas as pd
 
 # Six analysis periods. 2018-2019 is the reference baseline for all contrasts.
+# The study window is 1 June 2016 to 30 November 2022, so the first period
+# ("2016-2017") starts on 2016-06-01; dates outside the window are "outside".
 PERIOD_ORDER = [
     "pre_962120_2016_2017",
     "baseline_2018_2019",
@@ -30,6 +32,16 @@ def classify_period(date: pd.Series) -> pd.Series:
     out.loc[date.between("2022-03-01", "2022-06-30")] = "acute_stress_2022_03_06"
     out.loc[date.between("2022-07-01", "2022-11-30")] = "recovery_2022_07_11"
     return out
+
+
+def read_columns(path, required, optional=()) -> pd.DataFrame:
+    """Read a CSV as strings, keeping only the named columns; extra columns are ignored."""
+    wanted = set(required) | set(optional)
+    df = pd.read_csv(path, dtype=str, usecols=lambda c: c in wanted)
+    missing = [c for c in required if c not in df.columns]
+    if missing:
+        raise ValueError(f"{Path(path).name}: missing required column(s) {missing}")
+    return df
 
 
 def wilson(y: int, n: int, z: float = 1.96) -> tuple[float, float]:

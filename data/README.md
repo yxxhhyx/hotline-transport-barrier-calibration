@@ -4,7 +4,9 @@ The hotline narratives, model outputs and human-reference labels are held under
 institutional data-use restrictions and are not in this repository. Requests may be
 directed to the corresponding author, subject to institutional approval. Place the
 files here (or anywhere, and point `config.json` to them). All files are UTF-8 CSV
-with one row per report; extra columns are ignored.
+with one row per report; extra columns are ignored. `production_labels` and
+`exposure_ledger` must cover every cohort report, and every analysis period needs
+cohort reports and reports from both reference cohorts.
 
 | File (config key) | Required columns | Content |
 |---|---|---|
@@ -14,7 +16,7 @@ with one row per report; extra columns are ignored.
 | `new_sampling_frame` | `ticket_id` | Frame from which the second reference cohort was drawn |
 | `old_sampling_frame` (optional) | `ticket_id` | Frame of the first reference cohort; only adds a descriptive column |
 | `exposure_ledger` | `ticket_id`, `current_frame_status` | Reference sampling-domain status of every cohort report |
-| `recall_audit` | `audit_stratum`, `audit_population_n`, `final_scope` | Recall-audit sample of first-pass exclusions |
+| `recall_audit` | `audit_stratum`, `audit_population_n`, `final_scope` | Recall-audit sample of first-pass exclusions; a partly sampled stratum needs at least 2 audited records |
 
 Label values follow `prompt/schema_v3_6.json`:
 

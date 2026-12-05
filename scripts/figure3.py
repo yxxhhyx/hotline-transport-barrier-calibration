@@ -15,7 +15,7 @@ import matplotlib.pyplot as plt  # noqa: E402
 from matplotlib.lines import Line2D  # noqa: E402
 from matplotlib.patches import Patch  # noqa: E402
 
-from common import PERIOD_ORDER, classify_period, load_config, wilson  # noqa: E402
+from common import PERIOD_ORDER, classify_period, load_config, read_columns, wilson  # noqa: E402
 
 PERIODS = list(PERIOD_ORDER)
 PLAB = ["2016-2017", "2018-2019\n(baseline)", "2020-2021", "Jan-Feb 2022", "Mar-Jun 2022", "Jul-Nov 2022"]
@@ -38,8 +38,9 @@ def main():
     out = cfg["output_dir"] / "figures"
     out.mkdir(parents=True, exist_ok=True)
 
-    full = pd.read_csv(cfg["files"]["production_labels"], dtype=str)
+    full = read_columns(cfg["files"]["production_labels"], ["event_date", "continuity_disruption", "blockage_locus"])
     full["p"] = classify_period(pd.to_datetime(full.event_date, format="mixed", errors="raise"))
+    assert full.p.isin(PERIODS).all(), "reports outside the study window (1 Jun 2016 to 30 Nov 2022)"
     pos = full[full.continuity_disruption.eq("yes")].copy()
     pos["g"] = pos.blockage_locus.map(GROUP)
     assert pos.g.notna().all(), "barrier-positive reports need a known location group"
