@@ -134,6 +134,11 @@ def test_minimal_estimator_matches_calibration():
         with contextlib.redirect_stdout(io.StringIO()):
             mini = minimal_estimator.main()
         mini = mini.set_index(["endpoint", "contrast"])
+        # All 6 Table S5 contrasts for both endpoints must be present before comparing.
+        s5 = {"acute_vs_baseline", "acute_vs_2020_2021", "acute_vs_intermediate", "recovery_vs_acute",
+              "intermediate_vs_baseline", "recovery_vs_baseline"}
+        expected = {(ep, c) for ep in ["continuity_disruption", "facility_interface"] for c in s5}
+        assert set(mini.index) == expected, set(mini.index) ^ expected
         full = primary(config, "contrasts").set_index(["endpoint", "contrast"]).loc[mini.index]
         np.testing.assert_allclose(mini[["estimate", "ci_low", "ci_high"]].to_numpy(),
                                    full[["estimate", "ci_low", "ci_high"]].to_numpy(), rtol=0, atol=1e-12)
@@ -183,6 +188,100 @@ def test_wilson():
     lo, hi = wilson(0, 10)
     assert lo == 0 and math.isclose(hi, 0.27754, abs_tol=1e-5)
     assert all(math.isnan(x) for x in wilson(0, 0))
+    # Exact boundaries (k = 0 gave a tiny positive lower limit for n = 11 before).
+    assert wilson(0, 11)[0] == 0.0 and wilson(11, 11)[1] == 1.0
+
+
+def _edit(config: Path, name: str, fn) -> None:
+    path = config.parent / "data" / f"{name}.csv"
+    df = pd.read_csv(path, dtype=str)
+    fn(df).to_csv(path, index=False)
+
+
+def _fails(script: str, config: Path, message: str) -> None:
+    r = run(script, config)
+    assert r.returncode != 0 and message in r.stderr, r.stderr[-500:]
+
+
+def test_invalid_inputs_rejected_by_every_entry_point():
+    cases = [
+        ("unknown human label", "reference_labels",
+         lambda d: d.assign(continuity_disruption=d.continuity_disruption.where(d.index != 0, UNK)),
+         "human-reference barrier status must be known"),
+        ("blank model label", "production_labels",
+         lambda d: d.assign(continuity_disruption=d.continuity_disruption.where(d.index != 0, None)),
+         "blank continuity_disruption"),
+        ("misspelled label", "production_labels",
+         lambda d: d.assign(continuity_disruption=d.continuity_disruption.where(d.index != 0, "Yes")),
+         "unexpected continuity_disruption"),
+        ("duplicate reference id", "reference_labels", lambda d: pd.concat([d, d.iloc[[0]]]),
+         "ticket_id must be present and unique"),
+        ("one reference cohort missing", "reference_key", lambda d: d.assign(cohort="legacy378"),
+         "cohorts must be exactly"),
+    ]
+    for label, name, fn, message in cases:
+        for script in ["calibration.py", "out_of_domain_sensitivity.py", "minimal_estimator.py"]:
+            with tempfile.TemporaryDirectory() as d:
+                config = tiny(Path(d))
+                _edit(config, name, fn)
+                r = run(script, config)
+                assert r.returncode != 0, (label, script)
+                assert message in r.stderr or "reference_key must list" in r.stderr, (label, script, r.stderr[-300:])
+
+
+def test_undefined_ledger_status_is_an_error():
+    with tempfile.TemporaryDirectory() as d:
+        config = tiny(Path(d))
+        _edit(config, "exposure_ledger",
+              lambda df: df.assign(current_frame_status=df.current_frame_status.where(df.index != 0, "eligble_not_selected")))
+        _fails("out_of_domain_sensitivity.py", config, "undefined status")
+
+
+def test_tipping_point_without_out_of_domain_reports_is_missing_not_infinite():
+    with tempfile.TemporaryDirectory() as d:
+        config = tiny(Path(d))      # every report is in domain
+        r = run("out_of_domain_sensitivity.py", config)
+        assert r.returncode == 0, r.stderr
+        tip = pd.read_csv(config.parent / "out" / "out_of_domain_sensitivity" / "out_of_domain_tipping_point.csv")
+        cols = [c for c in tip if c.startswith("tipping_delta_pp_")]
+        assert not np.isinf(tip[cols].to_numpy(float)).any()
+
+
+def test_recall_audit_population_must_be_consistent():
+    with tempfile.TemporaryDirectory() as d:
+        config = tiny(Path(d))
+        audit = pd.DataFrame(dict(audit_stratum=["a"] * 3, audit_population_n=["10", "10", "12"],
+                                  final_scope=["transport_core", "uncertain", "uncertain"]))
+        audit.to_csv(config.parent / "data" / "recall_audit.csv", index=False)
+        cfg = json.loads(config.read_text()); cfg["files"]["recall_audit"] = "data/recall_audit.csv"
+        config.write_text(json.dumps(cfg))
+        r = subprocess.run([sys.executable, "recall_audit.py", "--config", str(config)], cwd=SCRIPTS,
+                           capture_output=True, text=True)
+        assert r.returncode != 0 and "identical within each stratum" in r.stderr
+
+
+def test_completecase_rr_matches_table_s5_formula():
+    with tempfile.TemporaryDirectory() as d:
+        config = tiny(Path(d))
+        assert run("calibration.py", config).returncode == 0
+        cc = pd.read_csv(config.parent / "out" / "calibration" / "model_completecase_contrasts.csv")
+        row = cc[(cc.endpoint == "continuity_disruption") & (cc.contrast == "acute_vs_baseline")].iloc[0]
+        # Acute: 4/4 known positive; baseline: 2/3 known positive (one unknown).
+        assert math.isclose(row.rr, 1 / (2 / 3))
+        se = math.sqrt((1 - 1) / 4 + (1 - 2 / 3) / 2)
+        assert math.isclose(row.rr_ci_high, 1.5 * math.exp(1.96 * se))
+
+
+def test_reference_bounds_point_is_midpoint_of_final_bounds():
+    with tempfile.TemporaryDirectory() as d:
+        config = tiny(Path(d))
+        assert run("calibration.py", config, "--endpoint-mode", "latent").returncode == 0
+        out = config.parent / "out" / "calibration_latent_sensitivity"
+        for table in ["corrected_prevalence", "contrasts"]:
+            df = pd.read_csv(out / f"{table}.csv")
+            b = df[df.scenario == "reference_bounds"]
+            assert len(b) and np.allclose(b.estimate, (b.bound_low + b.bound_high) / 2)
+            assert b.ci_low_constrained.isna().all()
 
 
 if __name__ == "__main__":

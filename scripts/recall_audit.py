@@ -59,6 +59,15 @@ def main():
 
     audit = read_columns(cfg["files"]["recall_audit"], ["audit_stratum", "audit_population_n", "final_scope"]).fillna("")
     assert set(audit.final_scope) <= set(LABELS), "unexpected audit label"
+    if audit.audit_stratum.str.strip().eq("").any():
+        raise ValueError("recall audit: blank audit_stratum")
+    pop = audit.groupby("audit_stratum").audit_population_n.unique()
+    if (pop.map(len) != 1).any():
+        raise ValueError("recall audit: audit_population_n must be identical within each stratum")
+    if not all(str(v[0]).isdigit() and int(v[0]) > 0 for v in pop):
+        raise ValueError("recall audit: audit_population_n must be a positive integer")
+    if any(int(v[0]) < (audit.audit_stratum == s).sum() for s, v in pop.items()):
+        raise ValueError("recall audit: a stratum has more audited records than its population")
     totals = {k: 0.0 for k in LABELS}
     variances = {k: 0.0 for k in LABELS}
     rows = []

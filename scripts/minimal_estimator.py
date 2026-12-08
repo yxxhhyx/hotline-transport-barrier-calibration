@@ -17,16 +17,20 @@ import argparse
 import numpy as np
 import pandas as pd
 
-from common import PERIOD_ORDER as P, classify_period, load_config
+from common import PERIOD_ORDER as P, REFERENCE_COHORTS, check_labels, check_unique, classify_period, load_config
 
 FACILITY = {"sending_facility", "receiving_facility"}
-CONTRASTS = {"acute_vs_baseline": ([4], [1]), "intermediate_vs_baseline": ([2, 3], [1]),
-             "recovery_vs_baseline": ([5], [1]), "recovery_vs_acute": ([5], [4]), "acute_vs_2020_2021": ([4], [2])}
+# The 6 contrasts of Table S5 (period indices into P).
+CONTRASTS = {"acute_vs_baseline": ([4], [1]), "acute_vs_2020_2021": ([4], [2]),
+             "acute_vs_intermediate": ([4], [2, 3]), "recovery_vs_acute": ([5], [4]),
+             "intermediate_vs_baseline": ([2, 3], [1]), "recovery_vs_baseline": ([5], [1])}
 
 
 def score(df, endpoint, q=0.5):
     """Overall barrier: yes = 1, no_explicit_disruption = 0. Facility barrier: yes at a
-    sending/receiving facility = 1, any other known outcome = 0. Unknown -> q."""
+    sending/receiving facility = 1, any other known outcome = 0. Unknown -> q.
+    Input values are validated by common.check_labels, so "unknown" is the only
+    non-known barrier status that can reach this function."""
     yes = df.continuity_disruption.eq("yes")
     y = yes & df.blockage_locus.isin(FACILITY) if endpoint == "facility_interface" else yes
     return np.where(df.continuity_disruption.eq("unknown"), q, y.astype(float))
@@ -41,10 +45,22 @@ def main():
     f = load_config(args.config)["files"]
     cols = ["ticket_id", "continuity_disruption", "blockage_locus"]
     full = pd.read_csv(f["production_labels"], dtype=str)[cols + ["event_date"]]
+    human_in = pd.read_csv(f["reference_labels"], dtype=str)[cols]
+    key = pd.read_csv(f["reference_key"], dtype=str)[["ticket_id", "cohort"]]
+    # Same input checks as calibration.py.
+    for df, name in [(full, "production_labels"), (human_in, "reference_labels"), (key, "reference_key")]:
+        check_unique(df, name)
+    check_labels(full, "production_labels")
+    check_labels(human_in, "reference_labels", human=True)
+    if set(human_in.ticket_id) != set(key.ticket_id) or set(key.cohort) != REFERENCE_COHORTS:
+        raise ValueError("reference_key must list every reference report, with both reference cohorts")
     full["period"] = classify_period(pd.to_datetime(full.event_date, format="mixed"))
-    ref = (pd.read_csv(f["reference_labels"], dtype=str)[cols]
-           .merge(pd.read_csv(f["reference_key"], dtype=str)[["ticket_id", "cohort"]], on="ticket_id")
-           .merge(full[cols + ["period"]], on="ticket_id", suffixes=("_human", "")))
+    if full.period.eq("outside").any():
+        raise ValueError("reports outside the study window")
+    ref = (human_in.merge(key, on="ticket_id", validate="one_to_one")
+           .merge(full[cols + ["period"]], on="ticket_id", suffixes=("_human", ""), validate="one_to_one"))
+    if len(ref) != len(human_in):
+        raise ValueError("every reference report must be in the cohort")
     human = ref[["continuity_disruption_human", "blockage_locus_human"]].rename(columns=lambda c: c[:-6])
     # Same bootstrap draws as calibration.py: one index matrix, cells in sorted order.
     rng = np.random.default_rng(args.seed)

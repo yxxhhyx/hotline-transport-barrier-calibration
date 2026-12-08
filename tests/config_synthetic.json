@@ -8,6 +8,8 @@
     "exposure_ledger": "synthetic_data/exposure_ledger.csv",
     "recall_audit": "synthetic_data/recall_audit.csv"
   },
-  "recall_audit": {"identified_core": 2000},
+  "recall_audit": {
+    "identified_core": 1917
+  },
   "output_dir": "synthetic_outputs"
 }

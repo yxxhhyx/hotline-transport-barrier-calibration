@@ -40,7 +40,8 @@ import json
 import numpy as np
 import pandas as pd
 
-from common import PERIOD_ORDER, classify_period, file_record, load_config, read_columns, wilson
+from common import (PERIOD_ORDER, REFERENCE_COHORTS, check_labels, check_unique, classify_period, file_record,
+                    load_config, read_columns, wilson)
 
 PERIODS = list(PERIOD_ORDER)
 ACUTE = "acute_stress_2022_03_06"
@@ -133,9 +134,16 @@ def load_inputs(cfg: dict):
     full = read_columns(f["production_labels"], label_cols + ["event_date"])
     reference = read_columns(f["reference_labels"], label_cols, optional=["reference_status"])
     key = read_columns(f["reference_key"], ["ticket_id", "cohort"])
-    assert full.ticket_id.is_unique and reference.ticket_id.is_unique and key.ticket_id.is_unique
-    assert set(reference.ticket_id) == set(key.ticket_id)
-    assert set(key.cohort) <= {LEGACY, NEW}
+    for df, name in [(full, "production_labels"), (reference, "reference_labels"), (key, "reference_key")]:
+        check_unique(df, name)
+    check_labels(full, "production_labels")
+    check_labels(reference, "reference_labels", human=True)
+    if set(reference.ticket_id) != set(key.ticket_id):
+        raise ValueError("reference_labels and reference_key must list the same reports")
+    if set(key.cohort) != REFERENCE_COHORTS:
+        raise ValueError(f"reference_key cohorts must be exactly {sorted(REFERENCE_COHORTS)}")
+    if full.event_date.isna().any():
+        raise ValueError("production_labels: blank event_date (dates must be backfilled before this step)")
     if "reference_status" in reference:
         assert reference.reference_status.eq("available").all()
     full["analysis_period"] = classify_period(pd.to_datetime(full.event_date, format="mixed", errors="raise"))
@@ -145,7 +153,7 @@ def load_inputs(cfg: dict):
     val = val.merge(full[["ticket_id", "analysis_period", "continuity_disruption", "blockage_locus"]],
                     on="ticket_id", suffixes=("", "_production"), validate="one_to_one")
     assert len(val) == len(reference), "every reference report must be in the cohort"
-    for cohort in sorted(set(val.cohort)):
+    for cohort in sorted(REFERENCE_COHORTS):
         missing = set(PERIODS) - set(val.analysis_period[val.cohort.eq(cohort)])
         assert not missing, f"reference cohort {cohort} has no reports in {sorted(missing)}"
     prod_val = val.rename(columns={"continuity_disruption": "human_continuity",
@@ -277,6 +285,7 @@ def main():
             # f0/f1 = reference mean score among human negatives/positives. The acute
             # period is fitted separately; all other periods are pooled.
             rg_matrix = np.empty((args.bootstrap + 1, len(PERIODS)))
+            rg_fit_n = {}
             for domain, ps in [("acute", [ACUTE]), ("nonacute", [p for p in PERIODS if p != ACUTE])]:
                 ix = np.flatnonzero(val.analysis_period.isin(ps).to_numpy())
                 ib = np.vstack([ix, boot_idx[:, ix]])
@@ -287,6 +296,7 @@ def main():
                 for p in ps:
                     j = PERIODS.index(p)
                     rg_matrix[:, j] = np.where(den > 0, (full_mean[j] - f0) / den, np.nan)
+                rg_fit_n.update({p: len(ix) for p in ps})
                 score_rates.append(dict(endpoint=ep, model_surrogate=model_q, domain=domain, n_reference=len(ix),
                                         gold_resolved_n=int(np.isfinite(hy[ix]).sum()),
                                         score_mean_gold_negative=f0[0], score_mean_gold_positive=f1[0],
@@ -325,13 +335,21 @@ def main():
                     low = ci(lower[1:])[0]; high = ci(upper[1:])[1]
                     constrained_values = constrained[:, jj] @ weights
                     clo, chi = ci(constrained_values[1:])
+                    point = values[0]
+                    if scenario == "reference_bounds":
+                        # Envelope rows: point = midpoint of the final (constrained) bounds;
+                        # the bootstrap of the midpoint is not an interval for this row.
+                        point = (lower[0] + upper[0]) / 2
+                        clo = chi = np.nan
                     if method == "model_auxiliary_mean":
                         low = high = clo = chi = np.nan
+                    rg_n = (sum(rg_fit_n[p] for p in set(GROUPS[g])) if method == "rogan_gladen_pooled600" else np.nan)
                     estimates.append(dict(
+                        rg_fit_reference_n=rg_n,
                         endpoint=ep, method=method, scenario=scenario, model_surrogate=model_q, period=g,
                         full_n=int(n_full[jj].sum()), reference_n=ref_n(g),
                         reference_gold_resolved_n=ref_n(g, resolved=True),
-                        estimate=values[0], estimate_unconstrained=raw_values[0], bound_low=lower[0],
+                        estimate=point, estimate_unconstrained=raw_values[0], bound_low=lower[0],
                         bound_high=upper[0], estimate_constrained=constrained_values[0],
                         ci_low_constrained=clo, ci_high_constrained=chi, ci_low=low, ci_high=high,
                         bootstrap_finite_fraction=float(np.mean(np.isfinite(values[1:]))),
@@ -351,10 +369,14 @@ def main():
                     raw_delta = raw[:, ja] @ wa - raw[:, jb] @ wb
                     constrained_delta = constrained[:, ja] @ wa - constrained[:, jb] @ wb
                     clo, chi = ci(constrained_delta[1:])
+                    point = delta[0]
+                    if scenario == "reference_bounds":
+                        point = (lower[0] + upper[0]) / 2
+                        clo = chi = np.nan
                     if method == "model_auxiliary_mean":
                         low = high = clo = chi = np.nan
                     row = dict(endpoint=ep, method=method, scenario=scenario, model_surrogate=model_q,
-                               contrast=name, period_a=a, period_b=b, estimate=delta[0], bound_low=lower[0],
+                               contrast=name, period_a=a, period_b=b, estimate=point, bound_low=lower[0],
                                bound_high=upper[0], estimate_unconstrained=raw_delta[0],
                                estimate_constrained=constrained_delta[0], ci_low_constrained=clo,
                                ci_high_constrained=chi, ci_low=low, ci_high=high, unit="proportion_difference",
@@ -376,8 +398,13 @@ def main():
             x, y = tab.loc[a], tab.loc[b]
             p, q = x.completecase_prevalence, y.completecase_prevalence
             se = np.sqrt(p * (1 - p) / x.resolved_n + q * (1 - q) / y.resolved_n)
+            # Ratio of proportions (Table S5 "Raw RR") with a log-scale Wald interval.
+            rr = p / q if q > 0 else np.nan
+            se_log = np.sqrt((1 - p) / x.positive + (1 - q) / y.positive) if x.positive and y.positive else np.nan
             complete.append(dict(endpoint=ep, method="model_completecase", contrast=name, period_a=a, period_b=b,
                                  estimate=p - q, ci_low=p - q - 1.96 * se, ci_high=p - q + 1.96 * se,
+                                 positive_a=int(x.positive), positive_b=int(y.positive), rr=rr,
+                                 rr_ci_low=rr * np.exp(-1.96 * se_log), rr_ci_high=rr * np.exp(1.96 * se_log),
                                  unit="proportion_difference", denominator="model_endpoint_resolved_tickets",
                                  n_resolved_a=x.resolved_n, n_resolved_b=y.resolved_n,
                                  interval="wald_normal_approximation_not_calibrated"))

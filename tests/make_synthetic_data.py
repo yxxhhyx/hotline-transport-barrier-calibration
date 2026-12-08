@@ -5,6 +5,7 @@ No real report, identifier or label is used. Ticket IDs are of the form SYN00000
 """
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import numpy as np
@@ -54,10 +55,12 @@ def main():
     out_ix = known.groupby("period_index").sample(frac=0.25, random_state=2).index
     ledger.loc[ledger.ticket_id.isin(full.loc[out_ix, "ticket_id"]), "current_frame_status"] = \
         rng.choice(["development_excluded", "historical_exposure_uncertain_hold"], size=len(out_ix))
-    eligible = known[~known.index.isin(out_ix)]
-    legacy = eligible.groupby("period_index").sample(n=30, random_state=3)
+    # One eligibility mask for the ledger and the sampling frame: every report not
+    # marked out of domain is in domain. References need a known human label.
+    eligible = full[~full.index.isin(out_ix)]
+    legacy = eligible[eligible.true_continuity != "unknown"].groupby("period_index").sample(n=30, random_state=3)
     rest = eligible.drop(legacy.index)
-    new = rest.groupby("period_index").sample(n=15, random_state=4)
+    new = rest[rest.true_continuity != "unknown"].groupby("period_index").sample(n=15, random_state=4)
     ledger.loc[ledger.ticket_id.isin(legacy.ticket_id), "current_frame_status"] = "legacy378_retained"
     ledger.loc[ledger.ticket_id.isin(new.ticket_id), "current_frame_status"] = "new222_selected"
     ref = pd.concat([legacy.assign(cohort="legacy378"), new.assign(cohort="new222")])
@@ -76,7 +79,15 @@ def main():
             label = "transport_core" if rng.random() < p_core else rng.choice(
                 ["transport_related_noncore", "not_transport_target"])
             audit.append(dict(audit_stratum=stratum, audit_population_n=pop, final_scope=label))
-    pd.DataFrame(audit).to_csv(OUT / "recall_audit.csv", index=False)
+    audit = pd.DataFrame(audit)
+    audit.to_csv(OUT / "recall_audit.csv", index=False)
+    # The synthetic cohort = first-pass core + recovered audit core, as in the study.
+    cfg_path = HERE / "config_synthetic.json"
+    cfg = json.loads(cfg_path.read_text())
+    cfg["recall_audit"]["identified_core"] = int(len(full) - (audit.final_scope == "transport_core").sum())
+    cfg_path.write_text(json.dumps(cfg, indent=2) + "\n")
+    in_domain = ledger.current_frame_status.isin(["eligible_not_selected", "legacy378_retained", "new222_selected"])
+    assert in_domain.sum() == len(rest) + len(legacy), "ledger and sampling frame disagree"
     print(f"synthetic cohort {len(full)}, reference {len(ref)}, written to {OUT.name}/")
 
 

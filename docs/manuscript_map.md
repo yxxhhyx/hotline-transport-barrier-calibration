@@ -22,7 +22,7 @@ combined), `all_core` (all periods). See [glossary.md](glossary.md).
 | Specificity 82.6% vs 49.1% (overall), 95.2% vs 80.0% (facility) | `calibration/period_performance.csv` | as above with `period` = baseline or acute; column `specificity` |
 | Uncorrected overall-barrier proportions (57.0%, 54.8%, 54.2%, 83.3%, 51.8%) | `calibration/endpoint_counts.csv` | `endpoint == "continuity_disruption"`; column `completecase_prevalence` (known model outcomes only) |
 | Facility share of barrier reports (12.0%, 26.8%, 31.4%, 50.0%, 36.8%) | `figures/figure3A_data.csv` | `group == "fac"`; column `pct` |
-| Uncorrected spring increase 26.3 (23.6 to 29.1), facility 34.8 (32.5 to 37.2) | `calibration/model_completecase_contrasts.csv` | `contrast == "acute_vs_baseline"`; `estimate`, `ci_low`, `ci_high` (complete case, Wald) |
+| Uncorrected spring increase 26.3 (23.6 to 29.0), facility 34.8 (32.5 to 37.2) | `calibration/model_completecase_contrasts.csv` | `contrast == "acute_vs_baseline"`; `estimate`, `ci_low`, `ci_high` (complete case, Wald) |
 | Corrected spring increase 16.2 (7.6 to 24.2), facility 30.1 (22.1 to 37.4), and the other corrected contrasts | `calibration/contrasts.csv` | PRIMARY, column `contrast`; `estimate`, `ci_low`, `ci_high` |
 | In-domain differences (9.6, 29.5, 11.8; -4.3, 15.8, -12.2) | `out_of_domain_sensitivity/calibrated_contrasts_full_vs_in_domain.csv` | `analysis == "in_domain"`; `estimate_pp`, `ci_low_pp`, `ci_high_pp` |
 | Tipping points (12.1, 35.4, 7.3, 5.3, 2.9) | `out_of_domain_sensitivity/out_of_domain_tipping_point.csv` | column `tipping_delta_pp_opposite_deltas_in_a_and_b` |
@@ -47,12 +47,14 @@ combined), `all_core` (all periods). See [glossary.md](glossary.md).
 | S4, "RG score" | same | `method == "rogan_gladen_pooled600"`, `model_surrogate == 0.5`; `estimate`, `ci_low`, `ci_high` |
 | S5, raw events/denominator | `calibration/endpoint_counts.csv` | `positive` / `resolved_n` |
 | S5, raw difference | `calibration/model_completecase_contrasts.csv` | `estimate`, `ci_low`, `ci_high` |
+| S5, raw relative risk | `calibration/model_completecase_contrasts.csv` | `rr`, `rr_ci_low`, `rr_ci_high` (log-scale Wald) |
 | S5, PPI difference | `calibration/contrasts.csv` | PRIMARY |
-| S7 | `out_of_domain_sensitivity/out_of_domain_by_period_and_reason.csv` | the manuscript merges the last four reason rows into "Pilot, case example, duplicate, or other" |
+| S7 | `out_of_domain_sensitivity/out_of_domain_by_period_and_reason.csv` | the manuscript row "Pilot, case example, duplicate, or other" (25 reports) is the sum of the reasons duplicate/other (4), duplicate text (6), pilot or case example (13) and legacy scope exclusion (2); select these reasons by name, not by row position |
 | S8 | `recall_audit/recall_audit_stratum_estimates.csv`, `recall_audit/recall_audit_summary.json` | `population_n`, `sample_n`, `sampling_weight`, `observed_*_n`; summary for the totals |
 | S9 | `out_of_domain_sensitivity/calibrated_contrasts_full_vs_in_domain.csv` | `analysis` = `full_cohort` / `in_domain`; endpoint names as in the table |
 | S10 | `out_of_domain_sensitivity/out_of_domain_tipping_point.csv` | later period only = `..._delta_in_period_a_only`; earlier only = `..._delta_in_period_b_only`; opposite = `..._opposite_deltas_in_a_and_b` |
-| Figure S3 | `calibration_latent_sensitivity/` | run with `--endpoint-mode latent`; see README on the [0, 1] constraint in this mode |
+| Figure S3A | `calibration/` | identified (primary) mode |
+| Figure S3B | `calibration_latent_sensitivity/` | run with `--endpoint-mode latent`; reference-bounds points are midpoints of the bounds after period proportions are constrained to 0 to 1 |
 
 ## Not produced by this repository
 
@@ -60,7 +62,7 @@ combined), `all_core` (all periods). See [glossary.md](glossary.md).
   endpoints) and the F1 intervals; repeated-annotation agreement.
 - Table S2 (barrier profiles by need group), Table S3 and Figures S2 and S5
   (segmented Poisson models), Table S6 (decomposition and need-group adjustment).
-- Raw relative risks in Table S5.
-- Figures 1, 2, S1 and S4.
+- Figures 1, 2, S1 and S4; Table S11.
+- Do not fill Table S1 from `period_performance.csv`: its F1 intervals differ from the evaluation step.
 - The retrieval, screening and LLM annotation pipeline (the prompt and schema are in
   `prompt/`).

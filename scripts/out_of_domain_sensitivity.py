@@ -61,8 +61,14 @@ def main():
     missing = set(full.ticket_id) - set(ledger.ticket_id)
     if missing:
         raise ValueError(f"exposure ledger lacks {len(missing)} cohort report(s); every report needs a status")
+    if not ledger.ticket_id.is_unique:
+        raise ValueError("exposure ledger: ticket_id must be unique")
     full = full.merge(ledger, on="ticket_id", how="left", validate="one_to_one")
-    assert full.current_frame_status.notna().all(), "blank ledger status"
+    if full.current_frame_status.isna().any():
+        raise ValueError("exposure ledger: blank current_frame_status")
+    unknown_status = sorted(set(full.current_frame_status) - IN_STATUS - set(REASONS))
+    if unknown_status:
+        raise ValueError(f"exposure ledger: undefined status value(s) {unknown_status}")
     full["in_domain"] = full.current_frame_status.isin(IN_STATUS)
     assert full.loc[full.ticket_id.isin(val.ticket_id), "in_domain"].all(), "all references must be in domain"
 
@@ -147,7 +153,11 @@ def main():
                    interval_excludes_zero=excludes_zero)
         for scen, k in [("delta_in_period_a_only", sa), ("delta_in_period_b_only", -sb),
                         ("opposite_deltas_in_a_and_b", sa + sb)]:
-            row[f"tipping_delta_pp_{scen}"] = (-bound / k) if excludes_zero else np.nan
+            # With no out-of-domain reports in the relevant period(s) no finite delta
+            # can move the interval; report missing rather than +/-inf.
+            row[f"tipping_delta_pp_{scen}"] = (-bound / k) if excludes_zero and k != 0 else np.nan
+        row["tipping_note"] = ("" if (sa + sb) > 0 else
+                               "no out-of-domain reports in either period: no finite tipping delta")
         for d in [-10, -5, 5, 10]:
             s = d * (sa + sb)
             row[f"opposite_delta_{d:+d}pp_estimate"] = r.estimate_pp + s

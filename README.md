@@ -92,9 +92,9 @@ Primary rows: `method == "ppi_pooled600"`, `scenario == "reference_observed"`,
 
 ## Running
 
-Python 3.10 or later. Results were produced with Python 3.13.5, numpy 2.3.4,
-pandas 2.3.3 and matplotlib 3.10.7, which `requirements.txt` pins; other recent
-versions should give the same numbers.
+Python 3.10 or later; the tests pass on Python 3.10 and 3.13. The published results
+were produced with Python 3.12. `requirements.txt` pins numpy, pandas and matplotlib
+versions; other recent versions should give the same numbers.
 
 ```bash
 pip install -r requirements.txt
@@ -107,12 +107,26 @@ python3 recall_audit.py --config ../config.json
 python3 figure3.py --config ../config.json
 ```
 
-Tests with synthetic data (no real data needed):
+The first block runs from `scripts/`; the test block below runs from the repository root.
+
+Tests with synthetic data (no real data needed), from the repository root:
 
 ```bash
 python3 tests/test_units.py      # hand-checkable unit tests and edge cases
 bash tests/run_synthetic.sh      # runs every script end to end on a synthetic cohort
+python3 scripts/calibration.py --config tests/config_synthetic.json   # full 3,000-resample run
 ```
+
+Input checks: every script stops with an error on duplicate ticket IDs, blank or
+misspelled labels, a locus without a barrier (or the reverse), unknown status in the
+human reference, a missing reference cohort, blank event dates, or an undefined
+exposure-ledger status.
+
+Bootstrap reproducibility: resamples are drawn by row position within each reference
+cohort and period, so exact reproduction of the published intervals needs the reference
+files in the same row order as the study files. Sorting or filtering them changes the
+intervals slightly, though not the point estimates. Check the SHA-256 hashes of the
+input files before comparing intervals.
 
 With the study data, these scripts reproduce Tables S4, S5 and S7-S10 and the Figure 3 data
 exactly (differences below 1e-13, floating point only). The F1 intervals reported in the

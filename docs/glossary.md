@@ -24,7 +24,7 @@
 | in domain / `IN_STATUS` | The 5,856-report reference sampling domain |
 | `exposure_ledger`, `current_frame_status` | Record of why each cohort report was or was not eligible for reference sampling (Table S7 reasons) |
 | `pre_962120_2016_2017` | 2016-2017 (1 June 2016 to 31 December 2017), before the 962120 non-emergency line |
-| `baseline_2018_2019` | 2018-2019, the baseline for all contrasts |
+| `baseline_2018_2019` | 2018-2019, the primary reference baseline for all contrasts |
 | `pandemic_2020_2021` | 2020-2021 |
 | `y2022_jan_feb` | January-February 2022 |
 | `acute_stress_2022_03_06` | March-June 2022 (spring 2022, the acute period) |

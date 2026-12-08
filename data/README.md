@@ -10,7 +10,7 @@ cohort reports and reports from both reference cohorts.
 
 | File (config key) | Required columns | Content |
 |---|---|---|
-| `production_labels` | `ticket_id`, `event_date`, `continuity_disruption`, `blockage_locus` | Model labels for every cohort report |
+| `production_labels` | `ticket_id`, `event_date`, `continuity_disruption`, `blockage_locus` | Model labels for every cohort report. `event_date` must already be filled (in the study, missing event dates were backfilled from the report creation date or the date in the ticket ID before this step); a blank date is an error |
 | `reference_labels` | `ticket_id`, `continuity_disruption`, `blockage_locus` (optional `reference_status`) | Adjudicated human-reference labels |
 | `reference_key` | `ticket_id`, `cohort` | Reference cohort: `legacy378` or `new222` |
 | `new_sampling_frame` | `ticket_id` | Frame from which the second reference cohort was drawn |
