@@ -139,6 +139,10 @@ seed 20261004), which is not part of this repository; `period_performance.csv` g
 close but not identical intervals. Analyses outside this repository are listed at the
 end of [docs/manuscript_map.md](docs/manuscript_map.md).
 
+## Contributors
+
+OpenAI Codex assisted with reviewing the calibration code, identifying a repeated count in the Rogan–Gladen fit summary, and verifying the synthetic test suite.
+
 ## License and citation
 
 Code: MIT License (see `LICENSE`). The prompt and schema are provided for reproducibility of the study. Citation: to be added after publication.
