@@ -284,6 +284,20 @@ def test_reference_bounds_point_is_midpoint_of_final_bounds():
             assert b.ci_low_constrained.isna().all()
 
 
+def test_rg_fit_reference_n_counts_each_fit_domain_once():
+    with tempfile.TemporaryDirectory() as d:
+        config = tiny(Path(d))
+        assert run("calibration.py", config).returncode == 0
+        df = pd.read_csv(config.parent / "out" / "calibration" / "corrected_prevalence.csv")
+        rg = df[(df.method == "rogan_gladen_pooled600") & (df.endpoint == "continuity_disruption")
+                & (df.model_surrogate == 0.5)].set_index("period")["rg_fit_reference_n"]
+        # tiny() has 3 reference reports per period: 3 acute, 15 nonacute, 18 total.
+        assert rg.loc["acute_stress_2022_03_06"] == 3
+        assert rg.loc["baseline_2018_2019"] == 15
+        assert rg.loc["pandemic_2020_01_2022_02"] == 15
+        assert rg.loc["all_core"] == 18
+
+
 if __name__ == "__main__":
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
     for t in tests:

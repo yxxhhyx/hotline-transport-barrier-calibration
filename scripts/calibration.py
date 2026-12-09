@@ -285,7 +285,7 @@ def main():
             # f0/f1 = reference mean score among human negatives/positives. The acute
             # period is fitted separately; all other periods are pooled.
             rg_matrix = np.empty((args.bootstrap + 1, len(PERIODS)))
-            rg_fit_n = {}
+            rg_fit_domain, rg_domain_n = {}, {}
             for domain, ps in [("acute", [ACUTE]), ("nonacute", [p for p in PERIODS if p != ACUTE])]:
                 ix = np.flatnonzero(val.analysis_period.isin(ps).to_numpy())
                 ib = np.vstack([ix, boot_idx[:, ix]])
@@ -296,7 +296,8 @@ def main():
                 for p in ps:
                     j = PERIODS.index(p)
                     rg_matrix[:, j] = np.where(den > 0, (full_mean[j] - f0) / den, np.nan)
-                rg_fit_n.update({p: len(ix) for p in ps})
+                rg_domain_n[domain] = len(ix)
+                rg_fit_domain.update({p: domain for p in ps})
                 score_rates.append(dict(endpoint=ep, model_surrogate=model_q, domain=domain, n_reference=len(ix),
                                         gold_resolved_n=int(np.isfinite(hy[ix]).sum()),
                                         score_mean_gold_negative=f0[0], score_mean_gold_positive=f1[0],
@@ -343,7 +344,8 @@ def main():
                         clo = chi = np.nan
                     if method == "model_auxiliary_mean":
                         low = high = clo = chi = np.nan
-                    rg_n = (sum(rg_fit_n[p] for p in set(GROUPS[g])) if method == "rogan_gladen_pooled600" else np.nan)
+                    rg_n = (sum(rg_domain_n[d] for d in {rg_fit_domain[p] for p in GROUPS[g]})
+                            if method == "rogan_gladen_pooled600" else np.nan)
                     estimates.append(dict(
                         rg_fit_reference_n=rg_n,
                         endpoint=ep, method=method, scenario=scenario, model_surrogate=model_q, period=g,

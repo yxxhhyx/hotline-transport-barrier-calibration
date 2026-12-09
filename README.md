@@ -1,15 +1,18 @@
 # Period-specific error correction for LLM-coded medical transport barriers
 
-Analysis code for the manuscript *[title to be added]* (JMIR, manuscript 114553,
-under revision). A large language model (DeepSeek-V4-Flash) coded Shanghai 12320
-Health Hotline reports for medical transport barriers and their location. Because
-classification error changed over time, period comparisons were corrected with a
-600-report human reference.
+Analysis code for the manuscript *Cross-Organizational Medical Transport Barriers in
+Patient Feedback: Cross-Sectional Study With Large Language Model Classification and
+Error Correction* (JMIR, manuscript 114553, under revision). A large language model
+(DeepSeek-V4-Flash) coded Shanghai 12320 Health Hotline reports for medical transport
+barriers and their location. Because classification error changed over time, period
+comparisons were corrected with a 600-report human reference.
 
 No data are included. See [data/README.md](data/README.md) for the input formats.
 
 **For reviewers:** [docs/manuscript_map.md](docs/manuscript_map.md) lists, for each
-number in the manuscript, the output file and the rows and column it comes from.
+manuscript number produced by this repository, the output file and the rows and column
+it comes from (items produced outside this repository are listed at the bottom of that
+file).
 [docs/glossary.md](docs/glossary.md) maps code names to manuscript terms.
 `scripts/minimal_estimator.py` is a short standalone version of the primary
 estimator; a unit test checks that it gives exactly the same results as
@@ -92,9 +95,10 @@ Primary rows: `method == "ppi_pooled600"`, `scenario == "reference_observed"`,
 
 ## Running
 
-Python 3.10 or later; the tests pass on Python 3.10 and 3.13. The published results
-were produced with Python 3.12. `requirements.txt` pins numpy, pandas and matplotlib
-versions; other recent versions should give the same numbers.
+Python 3.11 or later when installing the pinned versions in `requirements.txt` (NumPy
+2.3.4 requires Python >= 3.11); older compatible NumPy versions also run on Python 3.10.
+The published results were produced with Python 3.12. `requirements.txt` pins numpy,
+pandas and matplotlib versions; other recent versions should give the same numbers.
 
 ```bash
 pip install -r requirements.txt

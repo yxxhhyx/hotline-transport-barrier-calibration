@@ -60,9 +60,10 @@ combined), `all_core` (all periods). See [glossary.md](glossary.md).
 
 - Table S1 (full classification performance, macro-F1, categorical fields, joint
   endpoints) and the F1 intervals; repeated-annotation agreement.
-- Table S2 (barrier profiles by need group), Table S3 and Figures S2 and S5
-  (segmented Poisson models), Table S6 (decomposition and need-group adjustment).
-- Figures 1, 2, S1 and S4; Table S11.
+- Table S2 (barrier profiles by need group), Table S3 and Figure S4 (monthly patterns
+  and segmented Poisson models), Table S6 and Figure S2 (pathway decomposition and
+  need-group adjustment).
+- Figures 1, 2, and S1; Table S11.
 - Do not fill Table S1 from `period_performance.csv`: its F1 intervals differ from the evaluation step.
 - The retrieval, screening and LLM annotation pipeline (the prompt and schema are in
   `prompt/`).
